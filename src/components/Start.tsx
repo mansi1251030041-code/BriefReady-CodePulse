@@ -1,3 +1,6 @@
+import {Paper} from './Identity'
+import {Ticket, Croissant, MessagesSquare, Smartphone, PenTool, Zap, CalendarDays, ShieldCheck, ArrowUpRight, ArrowRight, TextQuote} from 'lucide-react'
+const artIcons:Record<string,typeof Ticket>={event:Ticket,bakery:Croissant,chat:MessagesSquare,app:Smartphone,logo:PenTool,short:Zap,contradict:CalendarDays,orders:ShieldCheck}
 import {ImportBox,Private} from './Import'
 import {useContext} from 'react'
 import { useEffect, useRef, useState } from 'react';
@@ -71,6 +74,7 @@ export function Start({
   lang, user, draft, setDraft, hidden, setHidden, client, setClient, busy, onCheck, onSample, saved, onOpen, onUpdateSaved, onDelete,
 }: Props) {
   const s = ui(lang);
+  const [allExamples,expand]=useState(false)
   const local = useContext(Private);
   const box = useRef<HTMLTextAreaElement>(null);
   const [hint, setHint] = useState('');
@@ -177,24 +181,16 @@ export function Start({
     <main className="start">
       <section className="hero">
         <div className="hero-copy">
-          <div className="greeting-bar">
-            <span className="greeting-text">{s.hello(user.name)}</span>
-            {user.studio && <span className="greeting-studio">{user.studio}</span>}
+          <div className="intro">
+            <div><div className="eyebrow"><span/> BriefReady workspace</div>
+              <h1>{lang==='en'?<>Turn client messages<br/>into <em>clear briefs.</em></>:s.heroTitle}</h1>
+              <p className="lead">{lang==='en'?'See what’s agreed, spot the gaps and know what to ask next.':s.heroLeadBefore+s.heroLeadConfirmed+s.heroLeadMid1+s.heroLeadUnclear+s.heroLeadMid2+s.heroLeadMissing+s.heroLeadAfter}</p>
+            </div>
+            <Paper/>
           </div>
-          <h1>{lang==='en'?<>What did your <span>client ask for?</span></>:s.heroTitle}</h1>
-          <p className="lead">
-            {s.heroLeadBefore}
-            <b>{s.heroLeadConfirmed}</b>
-            {s.heroLeadMid1}
-            <b>{s.heroLeadUnclear}</b>
-            {s.heroLeadMid2}
-            <b>{s.heroLeadMissing}</b>
-            {s.heroLeadAfter}
-          </p>
-
           <div className="paste">
             <label htmlFor="request" className="field-label">
-              {s.pasteLabel}
+              <TextQuote size={18}/> {s.pasteLabel}
             </label>
             <div className="textarea-wrap">
               <textarea
@@ -213,8 +209,8 @@ export function Start({
                     tryCheck();
                   }
                 }}
-                placeholder={s.pastePlaceholder}
-                rows={4}
+                placeholder={lang==='en'?'Paste a message, email or project request here…':s.pastePlaceholder}
+                rows={3}
                 spellCheck={false}
                 autoFocus={typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(pointer: fine)').matches}
               />
@@ -295,25 +291,25 @@ export function Start({
             {busy && <Progress lang={lang} />}
             <div className="actions">
               <button type="button" className="primary" onClick={tryCheck} disabled={busy || tooLong}>
-                {busy ? s.checking : lang==='en'?'Analyse request →':s.checkRequest}
+                {busy ? s.checking : lang==='en'?<>Analyse request <ArrowRight size={18}/></>:s.checkRequest}
               </button>
               {!busy && <span className="muted tiny keys">{s.orCtrlEnter}</span>}
             </div>
           </div>
 
           <div className="samples">
-            <h2>{s.samplesHeading}</h2>
+            <div className="exampleHead"><h2>{lang==='en'?'Try an example':s.samplesHeading}</h2><button onClick={()=>expand(!allExamples)} aria-expanded={allExamples}>{allExamples?'Show fewer':'All examples +4'}</button></div>
             <div className="sample-grid">
-              {SAMPLE_ORDER.map((id) => SAMPLES.find((x) => x.id === id))
+              {SAMPLE_ORDER.slice(0,allExamples?8:4).map((id) => SAMPLES.find((x) => x.id === id))
                 .filter((x): x is Sample => Boolean(x))
                 .map((sample) => (
                   <button type="button" key={sample.id} className="sample" onClick={() => onSample(sample)} disabled={busy}>
-                    <span className="art" aria-hidden="true">{({event:'🎟️',bakery:'🥐',app:'📱',chat:'💬',logo:'🎨',short:'⚡',contradict:'📅',orders:'🛡️'} as Record<string,string>)[sample.id]}</span><strong>{sample.label}</strong>
+                    <span className="art">{(()=>{const Icon=artIcons[sample.id]||Ticket;return <Icon size={21}/>})()}<ArrowUpRight size={17}/></span><strong>{sample.label}</strong>
                     <span>{sample.blurb}</span>
                   </button>
                 ))}
             </div>
-            <div className="small-print">
+            <details className="small-print"><summary>How samples and privacy work</summary>
               <p className="muted tiny">{s.samplesPrintNote}</p>
               <p className="privacy">
                 <Lock />
@@ -329,7 +325,7 @@ export function Start({
                   )}
                 </span>
               </p>
-            </div>
+            </details>
           </div>
         </div>
 
@@ -443,10 +439,10 @@ export function Start({
         </section>
       )}
 
-      <section className="method">
-        <h2>{s.methodHeading}</h2>
+      <details className="method">
+        <summary>{s.methodHeading}</summary>
         <Method lang={lang} />
-      </section>
+      </details>
     </main>
   );
 }

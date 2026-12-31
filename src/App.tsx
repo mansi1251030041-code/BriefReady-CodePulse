@@ -1,5 +1,6 @@
 import {Private} from './components/Import'
 import {SAMPLES} from './core/samples'
+import {Mark} from "./components/Identity"
 import {History,Play,Plus,LockKeyhole,PanelLeftClose,FileText} from 'lucide-react'
 const guest={id:'guest',name:'Guest',createdAt:0}
 const steps=[
@@ -159,6 +160,7 @@ export default function App() {
   };
   /** The start page, as a new history entry: Back returns to the brief the user just left. */
   const home = () => {
+    window.scrollTo(0,0);
     setSession(null);
     if (window.location.hash !== '') window.history.pushState(null, '', startAddress());
     setHash('');
@@ -287,7 +289,7 @@ export default function App() {
     if(step<0)return
     const el=document.querySelector<HTMLElement>(steps[step][0])
     el?.classList.add('spotlight')
-    el?.scrollIntoView({block:'start'})
+    el?.scrollIntoView({block:'start',behavior:'instant'})
     const timer=auto?window.setTimeout(()=>tour(step+1),10000):undefined
     const key=(e:KeyboardEvent)=>{if(e.key==='Escape')tour(-1)}
     window.addEventListener('keydown',key)
@@ -317,12 +319,13 @@ export default function App() {
   };
 
   return (
-    <Private.Provider value={local}><div className="app">
+    <Private.Provider value={local}><div className={step>=0?"app touring":"app"}>
       {step>=0&&<><div className="shield"/><aside className="tourbox" role="dialog" aria-label="Guided tour">
       <small>BRIEFREADY　/　{step+1} OF {steps.length}</small><progress value={step+1} max={steps.length}/>
       <h2>{steps[step][1]}</h2><p>{steps[step][2]}</p>
       <button onClick={()=>tour(-1)}>Skip</button><button onClick={()=>play(!auto)}>{auto?'Pause':'Play'}</button>
       <button disabled={!step} onClick={()=>tour(step-1)}>Back</button><button className="primary" onClick={()=>tour(step+1)}>{step===8?'Done':'Next →'}</button></aside></>}
+      {drawer&&<button className="drawerShade" aria-label="Close history" onClick={()=>openDrawer(false)}/>}
       <aside className={'rail '+(drawer?'expanded':'')}>
       <button aria-label="New brief" title="New brief" disabled={busy} onClick={()=>{home();setDraft('');setHidden([]);setDraftClient(undefined);openDrawer(false)}}><Plus/>{drawer&&'New brief'}</button>
       <button aria-label="Project history" title="Project history" onClick={()=>openDrawer(!drawer)}>{drawer?<><PanelLeftClose/> Close history</>:<History/>}</button>
@@ -338,13 +341,13 @@ export default function App() {
           onClick={home}
           aria-label="BriefReady: back to the start"
         >
-          <Logo />
+          <Mark />
           <span className="brand-name">BriefReady</span>
         </button>
-        <span className="motto">{t.motto}</span>
+        <button className="histbtn" onClick={()=>openDrawer(!drawer)}><History size={17}/> My briefs</button>
         {!local&&<AiBadge state={ai.state} model={ai.model} />}
         <nav className="top-nav" aria-label="Site">
-          {user&&!session&&!onTests&&<button className="tourbtn" disabled={busy} onClick={()=>{openDrawer(false);play(true);tour(0)}}><Play size={14}/> 90s tour</button>}
+          {user&&!session&&!onTests&&<button className="tourbtn" disabled={busy} onClick={()=>{openDrawer(false);play(true);tour(0)}}><Play size={14} fill="currentColor"/> 90s tour</button>}
           <a className="top-link" href="#tests">
             {t.testSetLink}
           </a>
@@ -444,7 +447,7 @@ export default function App() {
       </header>
 
       {user&&!onTests&&<div className="modes"><button disabled={busy} aria-pressed={local} onClick={()=>privacy(!local)}><LockKeyhole size={14}/> {local?'Private mode · On':'AI mode · Review before sending'}</button>
-      <label><input type="checkbox" checked={remember} onChange={e=>rememberSet(e.target.checked)}/> Save on this browser</label>
+      <label title="Anyone using this browser can open saved briefs"><input type="checkbox" checked={remember} onChange={e=>rememberSet(e.target.checked)}/> Save on this browser</label>
       <small>{remember?'Shared across local profiles':'New changes stay in memory'}</small></div>}
       {onTests ? (
         <Tests
@@ -461,7 +464,7 @@ export default function App() {
       ) : !user ? (
         <><button className="ghost" onClick={()=>setUser(guest)}>← Continue as guest</button><AuthGate lang={lang} onAuth={(u) => setUser(u)} /></>
       ) : session && analysis ? (
-        <Review
+        <Review key={session.id} tourStep={step}
           lang={lang}
           user={user}
           session={session}
@@ -516,9 +519,9 @@ export default function App() {
 
       <footer className="bottom">
         <p>
-          <b>BriefReady</b> by {TEAM} for CodePulse India 2026–27. The AI only points at words; code checks every pointer; you decide.
+          <b>BriefReady</b> by {TEAM} · CodePulse India 2026–27
         </p>
-        <p>The verdict is advice. Local history is available to anyone using this browser. Optional AI uses Gemini.</p>
+        <p>Anyone using this browser can access saved briefs. Optional AI uses Gemini.</p>
         <p className="bottom-links">
           <a href={REPO_URL} target="_blank" rel="noreferrer">
             {t.sourceCodeLink}

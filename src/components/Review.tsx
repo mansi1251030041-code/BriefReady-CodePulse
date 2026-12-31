@@ -1,3 +1,6 @@
+import {useContext} from 'react'
+import {Private} from './Import'
+import {ListChecks, Network, MessagesSquare, FileOutput, TextSearch, ShieldCheck} from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Analysis, ChecklistKind, DecisionId, DecisionSlot, DecisionState, Heading, Item, Question, Span } from '../core/types';
 import { HEADINGS, KINDS, decisionName, listFor } from '../core/catalog';
@@ -17,6 +20,7 @@ import { Original } from './Original';
 type Patch = (s: Session) => Partial<Session>;
 
 interface Props {
+  tourStep:number;
   lang?: Lang;
   user?: LocalUser;
   session: Session;
@@ -496,13 +500,15 @@ function CopyPanel({
 const vocabulary = (kind: ChecklistKind): ChecklistKind => (kind === 'general' ? 'website' : kind);
 
 export function Review({
-  lang = 'en', user, session, analysis, update, onBack, onLive, onClient, onReply, onRetryReply, onRemoveReply, onUndoChoice, busy,
+  tourStep, lang = 'en', user, session, analysis, update, onBack, onLive, onClient, onReply, onRetryReply, onRemoveReply, onUndoChoice, busy,
 }: Props) {
   const s = ui(lang);
   const [active, setActive] = useState<string | null>(null);
   const [filter, setFilter] = useState<'all' | 'open' | 'confirmed'>('all');
   const [showRaw, setShowRaw] = useState(false);
-  const [tab, setTab] = useState<Tab>('whatsapp');
+  const local=useContext(Private)
+  const [page,change]=useState('brief')
+  const [tab, setTab] = useState<Tab>('brief');
   const [edited, setEdited] = useState<Partial<Record<Tab, string>>>({});
   const [copied, setCopied] = useState<Tab | 'signoff' | 'scope' | 'failed' | null>(null);
   const [showScope, setShowScope] = useState(false);
@@ -524,6 +530,7 @@ export function Review({
     const links=targets.filter(r=>manual ? manual.includes(r.id) : pattern?.test(r.text));
     return {q,links,manual};
   }).sort((a,b)=>Number(b.q.blocker)-Number(a.q.blocker)||b.links.length-a.links.length);
+  useEffect(()=>{if(page==='impact'&&(!impacts.length||!targets.length))change('brief')},[page,impacts.length,targets.length])
   const isTicked = (q: Question, index: number) => session.ticked?.[q.id] ?? index < 5;
   const selected = analysis.questions.filter(isTicked);
   const generated: Record<Tab, string> = useMemo(
@@ -586,7 +593,13 @@ export function Review({
       choices: [...(st.choices ?? []).filter((c) => c.ask !== pair.ask), { ask: pair.ask, kept: kept.id, dropped: dropped.map((x) => ({ id: x.id, quote: x.quote })) }],
     }));
 
+  const navigate=(name:string)=>{
+    change(name)
+    requestAnimationFrame(()=>bar.current?.scrollIntoView({block:'start',behavior:'instant'}))
+  }
+  useEffect(()=>{if(replies.length)change('brief')},[replies.length])
   const pick = (id: string) => {
+    change('brief')
     setActive(id);
     const el = document.getElementById(`item-${id}`) ?? document.querySelector(`[data-item-ids~="${id}"]`);
     if (el && typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
@@ -647,11 +660,14 @@ export function Review({
     { id: 'brief', label: s.tabBrief, short: s.shortBrief },
     { id: 'checklist', label: s.tabChecklist, short: s.shortChecklist },
   ];
-  const preparedBy = user ? `Prepared by ${user.name}${user.studio ? ` — ${user.studio}` : ''}` : '';
+  const preparedBy = user && user.id!=='guest' ? `Prepared by ${user.name}${user.studio ? ` — ${user.studio}` : ''}` : '';
   const todayStr = new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' });
 
   return (
-    <main className="review" ref={sheet}>
+    <main className="review" data-page={tourStep>=0?(['','','brief','brief','impact','checklist','questions','reply','copy'][tourStep]):page} ref={sheet}
+      onClick={e=>{const link=(e.target as HTMLElement).closest('a');const h=link?.getAttribute('href');if(!h?.startsWith('#'))return
+        const id=h.slice(1);e.preventDefault();change(id.startsWith('decision-')?'brief':id)
+        requestAnimationFrame(()=>document.getElementById(id)?.scrollIntoView({block:'start'}))}}>
       <header className="print-only print-head">
         <p className="print-title">Project brief (draft)</p>
         {preparedBy && (
@@ -666,11 +682,13 @@ export function Review({
       </header>
       <section className={`verdict verdict-${analysis.verdict.level}`} aria-live="polite">
         <div className="verdict-main">
-          <h1 className="verdict-head">{verdictTr.headline}</h1>
-          <p className="verdict-detail">{verdictTr.detail}</p>
+          <div className="eyebrow"><span/> {session.title||'Brief review'} · {session.mode==='sample'?'Example':session.mode==='ai'?'AI assisted':'Local review'}</div>
+          <h1 className="verdict-head">{lang==='en'&&analysis.verdict.level==='not-ready'&&analysis.verdict.blockers.length?'Not ready to quote':verdictTr.headline}</h1>
+          <p className="verdict-detail">{lang==='en'&&analysis.verdict.level==='not-ready'&&analysis.verdict.blockers.length?<>Clarify {analysis.verdict.blockers.length} {analysis.verdict.blockers.length===1?'decision':'decisions'} before giving a price.</>:verdictTr.detail}</p>
           <Meter decisions={analysis.decisions} kind={analysis.kind} counter={counterText} lang={lang} />
         </div>
         <div className="verdict-side">
+          <button className="primary" onClick={()=>{setTab('brief');navigate('copy')}}>View brief →</button>
           <a className="ghost button-link" href="#reply">
             {replies.length ? s.addAnotherReplyBtn : s.addReplyBtn}
           </a>
@@ -678,7 +696,7 @@ export function Review({
             type="button"
             className="ghost"
             onClick={() => {
-              setShowScope(true);
+              change('brief');setShowScope(true);
               window.setTimeout(() => document.getElementById('scope-creep')?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' }), 20);
             }}
           >
@@ -702,19 +720,19 @@ export function Review({
               to see the brief update.{' '}
             </>
           )}
-          <button type="button" className="linklike" onClick={onLive} disabled={busy}>
+          {!local&&<button type="button" className="linklike" onClick={onLive} disabled={busy}>
             {busy ? 'Asking the AI…' : 'Run this message through the live AI instead'}
-          </button>
+          </button>}
           {session.aiNote && !busy && <span className="error"> The live AI did not answer: {session.aiNote} Still showing the saved pointers.</span>}
         </p>
       )}
       {session.mode === 'rules' && (
-        <p className="banner banner-warn">
-          <b>The AI step did not run.</b> {session.aiNote} The word rules still ran, so vague words, hedges and relative dates are flagged.
+        <p className="banner banner-info">
+          <b>Local review.</b> {local?null:session.aiNote} Select the client’s words to link them to a decision.
           Nothing is confirmed by keyword alone: decisions read &ldquo;Not checked&rdquo; until you link the client&rsquo;s words yourself.{' '}
-          <button type="button" className="linklike" onClick={onLive} disabled={busy}>
+          {!local&&<button type="button" className="linklike" onClick={onLive} disabled={busy}>
             {busy ? 'Asking the AI…' : 'Try the AI again'}
-          </button>
+          </button>}
         </p>
       )}
       {session.mode === 'ai' && (
@@ -773,18 +791,8 @@ export function Review({
 
       <nav className="bar" aria-label="Sections and copy" ref={bar}>
         <div className="bar-links">
-          {replies.length > 0 && <a href="#changes">{s.navWhatChanged}</a>}
-          {lang==="en" && targets.length>0 && <a href="#impact">Decision map</a>}
-          <a href="#brief">{s.navBrief}</a>
-          <a href="#checklist">
-            {s.navChecklist} <span className="n">{rows.length}</span>
-          </a>
-          <a href="#questions">
-            {s.navQuestions} <span className="n">{analysis.questions.length}</span>
-          </a>
-          <a href="#copy">{s.navEditCopy}</a>
-          <a href="#reply">{s.navClientReplied}</a>
-          <a href="#summary">{s.navCheckSummary}</a>
+          {([['brief',lang==='en'?'Requirements':s.navBrief,TextSearch],['impact','Decision map',Network],['questions',lang==='en'?'Questions':s.navQuestions,MessagesSquare],['reply',lang==='en'?'Client reply':s.navClientReplied,MessagesSquare],['checklist',s.navChecklist,ListChecks],['copy',lang==='en'?'Export':s.navEditCopy,FileOutput],['summary',lang==='en'?'Checks':s.navCheckSummary,ShieldCheck]] as const)
+          .filter(([id])=>id!=='impact'||(impacts.length&&targets.length)).map(([id,label,Icon])=><button key={id} onClick={()=>navigate(id)} aria-pressed={page===id}><Icon size={16}/>{label}{id==='questions'&&<span className="n">{analysis.questions.length}</span>}</button>)}
         </div>
         <div className="bar-copy" role="group" aria-label="Copy in one tap">
           <span className="bar-label" aria-hidden="true">
@@ -798,7 +806,7 @@ export function Review({
         </div>
       </nav>
 
-      {lang==='en' && impacts.length>0 && targets.length>0 && <section id="impact" className="card impact">
+      {impacts.length>0 && targets.length>0 && <section id="impact" className="card impact">
         <h2>Decision map</h2>
         <p>Start with pricing blockers that affect the most work. Select a question to review its links. These are planning suggestions, not client commitments.</p>
         {impacts.map(({q,links,manual},i)=><details key={q.id}>
@@ -919,9 +927,9 @@ export function Review({
               <p className="banner banner-warn kind-note">
                 <b>The AI was asked with the {s.kindNames[session.aiKind ?? 'website'].toLowerCase()} checklist.</b> It could only point at that
                 list&rsquo;s decisions, so some lines on this one may read Missing.{' '}
-                <button type="button" className="linklike" onClick={onLive} disabled={busy}>
+                {!local&&<button type="button" className="linklike" onClick={onLive} disabled={busy}>
                   {busy ? 'Asking the AI…' : `Ask the AI again with the ${s.kindNames[analysis.kind].toLowerCase()} checklist`}
-                </button>
+                </button>}
               </p>
             )}
 
@@ -1035,12 +1043,14 @@ export function Review({
               <h2>{s.questionsHeading}</h2>
             </header>
             <Questions analysis={analysis} session={session} update={update} isTicked={isTicked} lang={lang} />
+            <button className="primary" onClick={()=>{setTab('whatsapp');navigate('copy')}}>Preview selected questions →</button>
           </section>
 
           <section className="card" id="copy">
             <header className="card-head">
               <h2>{s.editAndCopyHeading}</h2>
             </header>
+            <p className="muted tiny">Review the wording before sharing. Copying a draft never sends it to a client.</p>
             <CopyPanel
               tab={tab}
               setTab={setTab}
